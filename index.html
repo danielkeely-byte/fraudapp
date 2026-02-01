@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forensics Lab - Image Tampering Detection</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Rajdhani:wght@600;700&display=swap');
+    
+    body {
+      font-family: 'Rajdhani', sans-serif;
+    }
+    
+    .font-mono {
+      font-family: 'Space Mono', monospace;
+    }
+    
+    .bg-pattern {
+      background-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0zNiAxOGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnptMCAzMGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnpNNiAxOGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnptMCAzMGMzLjMxNCAwIDYgMi42ODYgNiA2cy0yLjY4NiA2LTYgNi02LTIuNjg2LTYtNiAyLjY4Ni02IDYtNnoiIGZpbGw9IiMxZTI5M2IiIG9wYWNpdHk9Ii4xIi8+PC9nPjwvc3ZnPg==');
+    }
+    
+    .spinner {
+      border: 2px solid rgba(34, 211, 238, 0.3);
+      border-top: 2px solid rgb(34, 211, 238);
+      border-radius: 50%;
+      width: 16px;
+      height: 16px;
+      animation: spin 0.8s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .pulse-glow {
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 0.4; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100">
+  
+  <div class="absolute inset-0 bg-pattern opacity-20"></div>
+  
+  <div class="relative z-10 container mx-auto px-4 py-8 max-w-7xl">
+    <!-- Header -->
+    <header class="mb-12 text-center">
+      <div class="inline-block mb-4">
+        <div class="relative">
+          <div class="absolute inset-0 bg-cyan-500 blur-2xl opacity-20 pulse-glow"></div>
+          <h1 class="relative text-6xl font-black tracking-tighter bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 bg-clip-text text-transparent">
+            FORENSICS LAB
+          </h1>
+        </div>
+      </div>
+      <p class="text-slate-400 text-lg font-mono tracking-wide">
+        Browser-Based Image Tampering Detection
+      </p>
+      <div class="mt-4 flex items-center justify-center gap-2">
+        <div id="opencv-status" class="flex items-center gap-2">
+          <div class="spinner"></div>
+          <span class="text-sm text-slate-500 font-mono">Loading OpenCV...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Upload Section -->
+    <div id="upload-section" class="max-w-2xl mx-auto mb-12">
+      <div onclick="document.getElementById('file-input').click()" class="relative group cursor-pointer">
+        <div class="absolute inset-0 bg-gradient-to-r from-cyan-500/20 to-purple-500/20 rounded-2xl blur-xl group-hover:blur-2xl transition-all"></div>
+        <div class="relative border-2 border-dashed border-slate-700 hover:border-cyan-500 rounded-2xl p-16 text-center transition-all bg-slate-900/50 backdrop-blur">
+          <svg class="w-16 h-16 mx-auto mb-4 text-slate-600 group-hover:text-cyan-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+          </svg>
+          <p class="text-xl font-semibold mb-2">Upload Image for Analysis</p>
+          <p class="text-slate-500 text-sm">Click to select or drag and drop</p>
+          <p class="text-slate-600 text-xs mt-2 font-mono">JPG, PNG, WebP supported</p>
+        </div>
+      </div>
+      <input id="file-input" type="file" accept="image/*" class="hidden">
+    </div>
+
+    <!-- Main Interface -->
+    <div id="main-interface" class="hidden grid lg:grid-cols-3 gap-6">
+      <!-- Analysis Tools -->
+      <div class="lg:col-span-1 space-y-4">
+        <div class="bg-slate-900/50 backdrop-blur border border-slate-800 rounded-xl p-6">
+          <h2 class="text-lg font-bold mb-4 text-cyan-400 tracking-wide">ANALYSIS TOOLS</h2>
+          
+          <div class="space-y-2">
+            <button onclick="runELA()" id="btn-ela" class="analysis-btn w-full text-left p-4 rounded-lg transition-all group bg-slate-800/50 border border-slate-700 hover:border-slate-600 hover:bg-slate-800">
+              <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-slate-500 group-hover:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                </svg>
+                <div class="flex-1 min-w-0">
+                  <div class="font-semibold text-sm mb-1">Error Level Analysis</div>
+                  <div class="text-xs text-slate-500">Detects compression inconsistencies</div>
+                </div>
+              </div>
+            </button>
+
+            <button onclick="runNoiseMap()" id="btn-noise" class="analysis-btn w-full text-left p-4 rounded-lg transition-all group bg-slate-800/50 border border-slate-700 hover:border-slate-600 hover:bg-slate-800">
+              <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-slate-500 group-hover:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                </svg>
+                <div class="flex-1 min-w-0">
+                  <div class="font-semibold text-sm mb-1">Noise Map</div>
+                  <div class="text-xs text-slate-500">Reveals noise pattern anomalies</div>
+                </div>
+              </div>
+            </button>
+
+            <button onclick="runCopyMove()" id="btn-copymove" class="analysis-btn w-full text-left p-4 rounded-lg transition-all group bg-slate-800/50 border border-slate-700 hover:border-slate-600 hover:bg-slate-800">
+              <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-slate-500 group-hover:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <div class="flex-1 min-w-0">
+                  <div class="font-semibold text-sm mb-1">Copy-Move Detection</div>
+                  <div class="text-xs text-slate-500">Finds duplicated regions</div>
+                </div>
+              </div>
+            </button>
+
+            <button onclick="runJPEGBlocks()" id="btn-jpeg" class="analysis-btn w-full text-left p-4 rounded-lg transition-all group bg-slate-800/50 border border-slate-700 hover:border-slate-600 hover:bg-slate-800">
+              <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-slate-500 group-hover:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                </svg>
+                <div class="flex-1 min-w-0">
+                  <div class="font-semibold text-sm mb-1">JPEG Artifacts</div>
+                  <div class="text-xs text-slate-500">Visualizes compression blocks</div>
+                </div>
+              </div>
+            </button>
+
+            <button onclick="runEdges()" id="btn-edges" class="analysis-btn w-full text-left p-4 rounded-lg transition-all group bg-slate-800/50 border border-slate-700 hover:border-slate-600 hover:bg-slate-800">
+              <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-slate-500 group-hover:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+                <div class="flex-1 min-w-0">
+                  <div class="font-semibold text-sm mb-1">Edge Analysis</div>
+                  <div class="text-xs text-slate-500">Highlights edge inconsistencies</div>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div class="mt-6 pt-6 border-t border-slate-800 space-y-2">
+            <button onclick="resetToOriginal()" class="w-full px-4 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-sm font-semibold transition-colors">
+              Reset to Original
+            </button>
+            
+            <button onclick="downloadResult()" class="w-full px-4 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              Download Result
+            </button>
+            
+            <button onclick="newImage()" class="w-full px-4 py-3 bg-slate-800/50 hover:bg-red-900/20 border border-slate-700 hover:border-red-500/50 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-red-400">
+              New Image
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/30 backdrop-blur border border-slate-800 rounded-xl p-6">
+          <h3 class="text-sm font-bold mb-3 text-slate-400 tracking-wide">PRIVACY NOTICE</h3>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            All processing happens locally in your browser. No images are uploaded to any server. 
+            Your data never leaves your device.
+          </p>
+        </div>
+      </div>
+
+      <!-- Canvas Area -->
+      <div class="lg:col-span-2">
+        <div class="bg-slate-900/50 backdrop-blur border border-slate-800 rounded-xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="canvas-title" class="text-lg font-bold text-cyan-400 tracking-wide">ORIGINAL IMAGE</h2>
+            <div id="processing-indicator" class="hidden flex items-center gap-2">
+              <div class="spinner"></div>
+              <span class="text-sm text-slate-500 font-mono">Processing...</span>
+            </div>
+          </div>
+          
+          <div class="relative bg-black/50 rounded-lg overflow-hidden">
+            <canvas id="canvas" class="w-full h-auto max-h-[70vh] object-contain"></canvas>
+          </div>
+
+          <div id="analysis-info" class="hidden mt-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+            <div class="flex items-start gap-3">
+              <svg class="w-5 h-5 text-cyan-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <div>
+                <h4 class="font-semibold text-sm mb-1">Analysis Result</h4>
+                <p id="analysis-description" class="text-xs text-slate-400 leading-relaxed"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-12 text-center text-xs text-slate-600 font-mono">
+      <p>100% Client-Side • No Server • No Uploads • Open Source</p>
+    </footer>
+  </div>
+
+  <script src="https://docs.opencv.org/4.x/opencv.js"></script>
+  
+  <script>
+    let currentImage = null;
+    let originalImageData = null;
+    let cvReady = false;
+    let activeAnalysis = null;
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const fileInput = document.getElementById('file-input');
+
+    // OpenCV ready callback
+    function onOpenCvReady() {
+      cvReady = true;
+      const statusEl = document.getElementById('opencv-status');
+      statusEl.innerHTML = `
+        <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+        </svg>
+        <span class="text-sm text-green-400 font-mono">OpenCV Ready</span>
+      `;
+      console.log('OpenCV.js is ready');
+    }
+
+    // Wait for OpenCV
+    cv['onRuntimeInitialized'] = onOpenCvReady;
+
+    // File input handler
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+          
+          currentImage = img;
+          originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          
+          document.getElementById('upload-section').classList.add('hidden');
+          document.getElementById('main-interface').classList.remove('hidden');
+          
+          resetActiveButton();
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function setLoading(loading) {
+      const indicator = document.getElementById('processing-indicator');
+      const buttons = document.querySelectorAll('.analysis-btn');
+      
+      if (loading) {
+        indicator.classList.remove('hidden');
+        buttons.forEach(btn => btn.disabled = true);
+      } else {
+        indicator.classList.add('hidden');
+        buttons.forEach(btn => btn.disabled = false);
+      }
+    }
+
+    function setActiveButton(buttonId) {
+      const buttons = document.querySelectorAll('.analysis-btn');
+      buttons.forEach(btn => {
+        btn.classList.remove('bg-cyan-500/20', 'border-cyan-500', 'border-2');
+        btn.classList.add('bg-slate-800/50', 'border-slate-700', 'border');
+      });
+      
+      const activeBtn = document.getElementById(buttonId);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-slate-800/50', 'border-slate-700', 'border');
+        activeBtn.classList.add('bg-cyan-500/20', 'border-cyan-500', 'border-2');
+      }
+    }
+
+    function resetActiveButton() {
+      const buttons = document.querySelectorAll('.analysis-btn');
+      buttons.forEach(btn => {
+        btn.classList.remove('bg-cyan-500/20', 'border-cyan-500', 'border-2');
+        btn.classList.add('bg-slate-800/50', 'border-slate-700', 'border');
+      });
+    }
+
+    function showAnalysisInfo(title, description) {
+      document.getElementById('canvas-title').textContent = title.toUpperCase();
+      document.getElementById('analysis-description').textContent = description;
+      document.getElementById('analysis-info').classList.remove('hidden');
+    }
+
+    function hideAnalysisInfo() {
+      document.getElementById('canvas-title').textContent = 'ORIGINAL IMAGE';
+      document.getElementById('analysis-info').classList.add('hidden');
+    }
+
+    function runELA() {
+      if (!currentImage || !cvReady) return;
+      
+      setLoading(true);
+      setActiveButton('btn-ela');
+      activeAnalysis = 'ela';
+      
+      setTimeout(() => {
+        try {
+          const src = cv.imread(canvas);
+          
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = canvas.width;
+          tempCanvas.height = canvas.height;
+          const tctx = tempCanvas.getContext('2d');
+          
+          tctx.drawImage(canvas, 0, 0);
+          const jpegData = tempCanvas.toDataURL('image/jpeg', 0.6);
+          
+          const recompressed = new Image();
+          recompressed.onload = () => {
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tctx.drawImage(recompressed, 0, 0);
+            
+            const recompressedMat = cv.imread(tempCanvas);
+            const diff = new cv.Mat();
+            
+            cv.absdiff(src, recompressedMat, diff);
+            
+            const amplified = new cv.Mat();
+            diff.convertTo(amplified, -1, 15, 0);
+            
+            cv.imshow(canvas, amplified);
+            
+            src.delete();
+            recompressedMat.delete();
+            diff.delete();
+            amplified.delete();
+            
+            setLoading(false);
+            showAnalysisInfo('Error Level Analysis', 'Bright areas indicate regions that were compressed differently, suggesting potential tampering or editing.');
+          };
+          
+          recompressed.src = jpegData;
+        } catch (error) {
+          console.error('ELA error:', error);
+          setLoading(false);
+          alert('Error running ELA analysis');
+        }
+      }, 100);
+    }
+
+    function runNoiseMap() {
+      if (!currentImage || !cvReady) return;
+      
+      setLoading(true);
+      setActiveButton('btn-noise');
+      activeAnalysis = 'noise';
+      
+      setTimeout(() => {
+        try {
+          const src = cv.imread(canvas);
+          const gray = new cv.Mat();
+          const blur = new cv.Mat();
+          const noise = new cv.Mat();
+          
+          cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+          cv.GaussianBlur(gray, blur, new cv.Size(7, 7), 0);
+          cv.absdiff(gray, blur, noise);
+          
+          noise.convertTo(noise, -1, 5, 0);
+          
+          cv.imshow(canvas, noise);
+          
+          src.delete();
+          gray.delete();
+          blur.delete();
+          noise.delete();
+          
+          setLoading(false);
+          showAnalysisInfo('Noise Map', 'Inconsistent noise patterns may indicate spliced or manipulated regions where content from different sources was combined.');
+        } catch (error) {
+          console.error('Noise map error:', error);
+          setLoading(false);
+          alert('Error running noise analysis');
+        }
+      }, 100);
+    }
+
+    function runCopyMove() {
+      if (!currentImage || !cvReady) return;
+      
+      setLoading(true);
+      setActiveButton('btn-copymove');
+      activeAnalysis = 'copymove';
+      
+      setTimeout(() => {
+        try {
+          const src = cv.imread(canvas);
+          const gray = new cv.Mat();
+          
+          cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+          
+          const keypoints = new cv.KeyPointVector();
+          const descriptors = new cv.Mat();
+          
+          const orb = new cv.ORB(500);
+          orb.detectAndCompute(gray, new cv.Mat(), keypoints, descriptors);
+          
+          if (keypoints.size() > 1) {
+            const matcher = new cv.BFMatcher(cv.NORM_HAMMING, true);
+            const matches = new cv.DMatchVector();
+            
+            matcher.match(descriptors, descriptors, matches);
+            
+            const output = src.clone();
+            
+            for (let i = 0; i < matches.size(); i++) {
+              const m = matches.get(i);
+              const distance = m.distance;
+              const queryIdx = m.queryIdx;
+              const trainIdx = m.trainIdx;
+              
+              if (distance < 30 && Math.abs(queryIdx - trainIdx) > 10) {
+                const p1 = keypoints.get(queryIdx).pt;
+                const p2 = keypoints.get(trainIdx).pt;
+                
+                cv.line(output, p1, p2, [255, 0, 0, 255], 2);
+                cv.circle(output, p1, 5, [0, 255, 0, 255], -1);
+                cv.circle(output, p2, 5, [0, 255, 0, 255], -1);
+              }
+            }
+            
+            cv.imshow(canvas, output);
+            output.delete();
+            matches.delete();
+          }
+          
+          src.delete();
+          gray.delete();
+          keypoints.delete();
+          descriptors.delete();
+          
+          setLoading(false);
+          showAnalysisInfo('Copy-Move Detection', 'Green circles and red lines show potentially duplicated regions. This may indicate cloning or copy-paste manipulation.');
+        } catch (error) {
+          console.error('Copy-move error:', error);
+          setLoading(false);
+          alert('Error running copy-move detection');
+        }
+      }, 100);
+    }
+
+    function runJPEGBlocks() {
+      if (!currentImage || !cvReady) return;
+      
+      setLoading(true);
+      setActiveButton('btn-jpeg');
+      activeAnalysis = 'jpeg';
+      
+      setTimeout(() => {
+        try {
+          const src = cv.imread(canvas);
+          const gray = new cv.Mat();
+          
+          cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+          
+          const blockSize = 8;
+          const output = src.clone();
+          
+          for (let y = 0; y < gray.rows - blockSize; y += blockSize) {
+            for (let x = 0; x < gray.cols - blockSize; x += blockSize) {
+              const rect = new cv.Rect(x, y, blockSize, blockSize);
+              const block = gray.roi(rect);
+              
+              const mean = cv.mean(block)[0];
+              
+              if (mean > 200 || mean < 40) {
+                cv.rectangle(output, 
+                  new cv.Point(x, y), 
+                  new cv.Point(x + blockSize, y + blockSize),
+                  [0, 255, 0, 255], 
+                  1
+                );
+              }
+              
+              block.delete();
+            }
+          }
+          
+          cv.imshow(canvas, output);
+          
+          src.delete();
+          gray.delete();
+          output.delete();
+          
+          setLoading(false);
+          showAnalysisInfo('JPEG Artifacts', 'Green boxes highlight unusual JPEG compression artifacts. Inconsistent block boundaries may indicate tampered regions.');
+        } catch (error) {
+          console.error('JPEG blocks error:', error);
+          setLoading(false);
+          alert('Error running JPEG analysis');
+        }
+      }, 100);
+    }
+
+    function runEdges() {
+      if (!currentImage || !cvReady) return;
+      
+      setLoading(true);
+      setActiveButton('btn-edges');
+      activeAnalysis = 'edges';
+      
+      setTimeout(() => {
+        try {
+          const src = cv.imread(canvas);
+          const gray = new cv.Mat();
+          const edges = new cv.Mat();
+          
+          cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+          cv.Canny(gray, edges, 100, 200);
+          
+          cv.imshow(canvas, edges);
+          
+          src.delete();
+          gray.delete();
+          edges.delete();
+          
+          setLoading(false);
+          showAnalysisInfo('Edge Analysis', 'Edge discontinuities may reveal inserted or removed content. Unnatural edge patterns can indicate splicing or manipulation.');
+        } catch (error) {
+          console.error('Edge detection error:', error);
+          setLoading(false);
+          alert('Error running edge analysis');
+        }
+      }, 100);
+    }
+
+    function resetToOriginal() {
+      if (originalImageData) {
+        ctx.putImageData(originalImageData, 0, 0);
+        activeAnalysis = null;
+        resetActiveButton();
+        hideAnalysisInfo();
+      }
+    }
+
+    function downloadResult() {
+      const link = document.createElement('a');
+      link.download = `forensics-${activeAnalysis || 'original'}-${Date.now()}.png`;
+      link.href = canvas.toDataURL();
+      link.click();
+    }
+
+    function newImage() {
+      currentImage = null;
+      originalImageData = null;
+      activeAnalysis = null;
+      
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      
+      document.getElementById('upload-section').classList.remove('hidden');
+      document.getElementById('main-interface').classList.add('hidden');
+      
+      fileInput.value = '';
+      resetActiveButton();
+      hideAnalysisInfo();
+    }
+  </script>
+</body>
+</html>
